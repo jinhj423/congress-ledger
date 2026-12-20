@@ -19,8 +19,11 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 80
     steps:
+      - name: Start time
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - name: Get previous data
@@ -52,8 +55,21 @@ jobs:
           git -c user.name="congress-bot" -c user.email="actions@users.noreply.github.com" commit --quiet -m "data $(date -u +%Y-%m-%dT%H:%MZ)"
           git push --quiet --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
 
-      - name: Run again while backfilling
+      # GitHub 자체 예약(schedule)이 2026-11-28부터 이 계정에서 거의 안 돌아(이 저장소는 그 뒤 0번),
+      # 실행이 끝나면 다음 실행을 스스로 부른다. 밀린 자료(.more)가 있으면 바로, 없으면 시작 1시간 뒤.
+      # 멈추려면 Actions 화면에서 실행 중인 collect를 취소하거나 워크플로를 끈다.
+      - name: Next run
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ -f data/.more ]; then gh workflow run collect.yml --ref "${{ github.ref_name }}" --repo "${{ github.repository }}"; fi
+          if [ ! -f data/.more ]; then
+            left=$(( T0 + 3600 - $(date +%s) ))
+            if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          fi
+          for i in 1 2 3; do
+            gh workflow run collect.yml --ref main --repo "$REPO" && exit 0
+            sleep 20
+          done
+          exit 1
