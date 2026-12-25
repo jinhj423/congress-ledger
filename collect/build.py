@@ -21,11 +21,26 @@ def short(asset, ticker):
     return a.strip(" ,-") or (ticker or "")
 
 
+def _title(name):
+    return re.sub(r"[A-Za-z]+", lambda m: m.group() if m.group() in ("II", "III", "IV") else m.group().capitalize(), name)
+
+
+def one_spelling(names):
+    """같은 의원을 다르게 적은 이름(대문자만·빈칸 두 개)을 하나로: 원래 이름 → 화면 이름."""
+    clean = {n: " ".join((n or "").split()) for n in names}
+    best = {}
+    for c in clean.values():
+        if c != c.upper():
+            best.setdefault(c.lower(), c)
+    return {n: best.get(c.lower()) or _title(c) for n, c in clean.items()}
+
+
 def events(store):
     out = []
+    names = one_spelling(sorted({f["name"] for f in store.values()}))
     for key, f in store.items():
         for i, t in enumerate(f.get("txs", [])):
-            out.append({"id": f"{key}-{i}", "ch": f["ch"], "name": f["name"], "state": f.get("state", ""),
+            out.append({"id": f"{key}-{i}", "ch": f["ch"], "name": names[f["name"]], "state": f.get("state", ""),
                         "filed": f["filed"], "url": f["url"], **t})
     return out
 

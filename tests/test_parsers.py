@@ -163,5 +163,45 @@ class Build(unittest.TestCase):
         self.assertEqual(build.summary(evs, "2026-11-23", 14)["n"], 1)
 
 
+class Names(unittest.TestCase):
+    def ev(self, *names):
+        tx = {"ticker": "AAPL", "kind": "stock", "side": "buy", "tx": "2026-12-01", "owner": "self", "lo": 1, "hi": 2, "asset": "A"}
+        return [e["name"] for e in build.events({f"s{i}": {"ch": "senate", "name": n, "filed": "2026-12-02", "url": str(i), "txs": [tx]}
+                                                 for i, n in enumerate(names)})]
+
+    def test_same_person_one_spelling(self):
+        # 상원 eFD에 두 가지로 적힌 실제 이름: 화면에 두 사람으로 나왔다
+        self.assertEqual(set(self.ev("RICHARD  BLUMENTHAL", "Richard Blumenthal")), {"Richard Blumenthal"})
+        self.assertEqual(self.ev("A. MITCHELL MCCONNELL", "A. Mitchell McConnell"), ["A. Mitchell McConnell"] * 2)
+        self.assertEqual(self.ev("JOHN  DOE III"), ["John Doe III"])
+        self.assertEqual(self.ev("Rudy C. Yakym III"), ["Rudy C. Yakym III"])
+
+
+class HouseCollect(unittest.TestCase):
+    def test_one_bad_year_does_not_stop_the_other(self):
+        import datetime as dt
+        import io
+        import zipfile
+        from unittest import mock
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("2026FD.xml", fx("house_index.xml"))
+        pages = {"2027FD.zip": b"<html>not yet</html>", "2026FD.zip": buf.getvalue(), "20033783.pdf": fx("h_20033783.pdf", "rb")}
+
+        def get(s, url, **kw):
+            b = pages.get(url.rsplit("/", 1)[1])
+            return mock.Mock(content=b) if b else None
+
+        class Jan(dt.date):
+            @classmethod
+            def today(cls):
+                return cls(2027, 1, 2)
+        store, logs = {}, []
+        with mock.patch.object(house, "get", get), mock.patch.object(house.dt, "date", Jan), mock.patch.object(house.time, "sleep"):
+            house.collect(None, store, float("inf"), logs.append, "2026-01-01")
+        self.assertIn("h20033783", store)
+        self.assertTrue(any("2027" in x and "실패" in x for x in logs), logs)
+
+
 if __name__ == "__main__":
     unittest.main()
