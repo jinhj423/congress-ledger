@@ -105,8 +105,12 @@ def collect(s, store, deadline, log, keep_from):
         if r is None:
             log(f"하원 {y}: 색인 없음")
             continue
-        z = zipfile.ZipFile(io.BytesIO(r.content))
-        xml = z.read(f"{y}FD.xml").decode("utf-8-sig", "replace")
+        try:
+            z = zipfile.ZipFile(io.BytesIO(r.content))
+            xml = z.read(f"{y}FD.xml").decode("utf-8-sig", "replace")
+        except (zipfile.BadZipFile, KeyError) as e:  # 연초에 새해 색인이 덜 만들어져도 지난해 것은 받는다
+            log(f"하원 {y}: 색인 읽기 실패 {type(e).__name__}")
+            continue
         rows = [f for f in parse_index(xml) if f["filed"] and f["filed"] >= keep_from]
         rows.sort(key=lambda f: f["filed"], reverse=True)  # 최근 것부터
         log(f"하원 {y}: 기간 안 거래 보고서 {len(rows)}건")
